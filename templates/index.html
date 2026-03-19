@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather AI</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --sky-day:    #87ceeb;
+            --sky-night:  #0d1b2a;
+            --card-day1:  hsl(44,92%,53%);
+            --card-day2:  hsl(192,72%,52%);
+            --card-night1:hsl(220,60%,25%);
+            --card-night2:hsl(240,50%,18%);
+            --chat-bg:    rgba(255,255,255,0.08);
+            --chat-border:rgba(255,255,255,0.15);
+            --accent:     #00feba;
+            --accent2:    #7eb8f7;
+            --text-day:   rgba(0,0,0,0.82);
+            --text-night: #e8f0ff;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            min-height: 100vh;
+            transition: background 0.7s ease;
+            padding: 28px 16px 60px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        body.day   { background: linear-gradient(160deg, #87ceeb 0%, #d4eeff 50%, #f0f8ff 100%); color: var(--text-day); }
+        body.night { background: linear-gradient(160deg, #0d1b2a 0%, #1b2a4a 60%, #0a1628 100%); color: var(--text-night); }
+
+        /* ── Stars (night only) ── */
+        .stars { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity 1s; z-index: 0; }
+        body.night .stars { opacity: 1; }
+        .star { position: absolute; border-radius: 50%; background: white; animation: twinkle 3s infinite; }
+        @keyframes twinkle { 0%,100%{opacity:.3} 50%{opacity:1} }
+
+        /* ── Layout ── */
+        .container { position: relative; z-index: 1; width: 100%; max-width: 1100px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+
+        /* ── Search bar ── */
+        .weatherForm {
+            display: flex; gap: 10px; width: 100%; max-width: 560px;
+        }
+        .cityInput {
+            flex: 1; padding: 13px 16px;
+            font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.1rem; font-weight: 700;
+            border: 2px solid rgba(255,255,255,0.4); border-radius: 12px;
+            background: rgba(255,255,255,0.2); backdrop-filter: blur(8px);
+            color: inherit; outline: none; transition: border-color 0.2s;
+        }
+        .cityInput::placeholder { opacity: 0.5; }
+        .cityInput:focus { border-color: var(--accent); }
+        .searchBtn {
+            padding: 13px 22px; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1rem; font-weight: 700;
+            background: var(--accent); color: #0a2a1e; border: none; border-radius: 12px;
+            cursor: pointer; white-space: nowrap; transition: transform 0.15s, opacity 0.15s;
+        }
+        .searchBtn:hover { opacity: 0.88; transform: translateY(-1px); }
+        .searchBtn:active { transform: translateY(0); }
+
+        /* ── Two-column layout (weather + chat) ── */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px;
+            width: 100%;
+            align-items: start;
+        }
+        @media (max-width: 720px) { .main-grid { grid-template-columns: 1fr; } }
+
+        /* ── Weather panel ── */
+        .weather-panel { display: flex; flex-direction: column; gap: 14px; }
+
+        /* ── Day/Night badge ── */
+        #timeOfDay {
+            display: none; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 0.88rem; font-weight: 700;
+            padding: 5px 16px; border-radius: 999px; width: fit-content; margin: 0 auto;
+        }
+        body.day   #timeOfDay { background: #ffe57f; color: #7a5800; }
+        body.night #timeOfDay { background: #1e3a5f; color: #a8d4ff; }
+
+        /* ── Weather card ── */
+        .card {
+            display: none; flex-direction: column; align-items: center;
+            padding: clamp(22px,5vw,40px) clamp(18px,4vw,40px);
+            border-radius: 18px; box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+            transition: background 0.7s;
+        }
+        body.day   .card { background: linear-gradient(160deg, var(--card-day1), var(--card-day2)); }
+        body.night .card { background: linear-gradient(160deg, var(--card-night1), var(--card-night2)); }
+
+        .cityDisplay { font-family: 'Plus Jakarta Sans', sans-serif; font-size: clamp(1.6rem,5vw,2.4rem); font-weight: 800; text-align: center; margin-bottom: 4px; }
+        #liveClock { font-family: 'Plus Jakarta Sans', sans-serif; font-size: clamp(2rem,8vw,3.2rem); font-weight: 700; letter-spacing: 2px; margin-bottom: 2px; font-variant-numeric: tabular-nums; }
+        #liveDate  { font-size: 0.85rem; opacity: 0.7; margin-bottom: 14px; letter-spacing: 0.05em; }
+        .weatherEmoji { font-size: clamp(4rem,14vw,6rem); line-height: 1; margin: 6px 0; }
+        .tempDisplay  { font-family: 'Plus Jakarta Sans', sans-serif; font-size: clamp(2rem,8vw,3rem); font-weight: 800; margin-bottom: 8px; }
+        .descDisplay  { font-style: italic; font-size: clamp(0.95rem,3vw,1.2rem); text-align: center; text-transform: capitalize; margin-bottom: 6px; opacity: 0.9; }
+        .humidityDisplay { font-size: clamp(0.85rem,3vw,1rem); opacity: 0.75; margin-bottom: 10px; }
+        .sunRow { display: flex; gap: 18px; font-size: 0.85rem; opacity: 0.75; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
+        .errorDisplay { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.2rem; font-weight: 700; text-align: center; }
+
+        /* ── Forecast ── */
+        #forecastCard {
+            display: none; border-radius: 16px; padding: clamp(14px,3vw,22px);
+            box-shadow: 0 4px 16px rgba(0,0,0,0.2); transition: background 0.7s;
+        }
+        body.day   #forecastCard { background: linear-gradient(160deg, hsl(200,70%,55%), hsl(192,72%,48%)); color: #fff; }
+        body.night #forecastCard { background: linear-gradient(160deg, hsl(220,55%,20%), hsl(230,45%,14%)); color: #d0e8ff; }
+        #forecastCard h2 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1rem; font-weight: 800; text-align: center; margin-bottom: 12px; }
+        .forecast-tabs { display: flex; justify-content: center; gap: 8px; margin-bottom: 12px; }
+        .tab-btn {
+            padding: 6px 18px; border-radius: 999px; border: 2px solid rgba(255,255,255,0.45);
+            background: transparent; color: white; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 0.85rem; font-weight: 700;
+            cursor: pointer; transition: background 0.2s;
+        }
+        .tab-btn.active, .tab-btn:hover { background: rgba(255,255,255,0.22); }
+        .forecast-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+        .forecast-strip::-webkit-scrollbar { height: 3px; }
+        .forecast-strip::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.3); border-radius: 3px; }
+        .f-item { flex: 0 0 auto; background: rgba(255,255,255,0.13); border-radius: 10px; padding: 10px 12px; text-align: center; min-width: 76px; scroll-snap-align: start; }
+        .f-time  { font-size: 0.65rem; opacity: 0.8; margin-bottom: 3px; }
+        .f-emoji { font-size: 1.6rem; margin-bottom: 3px; }
+        .f-temp  { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 0.9rem; font-weight: 700; }
+        .f-desc  { font-size: 0.58rem; opacity: 0.7; margin-top: 2px; text-transform: capitalize; }
+
+        /* ── Chat panel ── */
+        .chat-panel {
+            display: none; flex-direction: column;
+            background: var(--chat-bg); backdrop-filter: blur(12px);
+            border: 1px solid var(--chat-border); border-radius: 18px;
+            overflow: hidden; box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+            height: 560px;
+        }
+        .chat-header {
+            padding: 16px 20px; border-bottom: 1px solid var(--chat-border);
+            display: flex; align-items: center; gap: 10px;
+        }
+        .chat-header-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
+        @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(0.8)} }
+        .chat-header h2 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1rem; font-weight: 800; }
+        .chat-header p  { font-size: 0.75rem; opacity: 0.6; }
+
+        .chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; scroll-behavior: smooth; }
+        .chat-messages::-webkit-scrollbar { width: 4px; }
+        .chat-messages::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 4px; }
+
+        .msg { display: flex; flex-direction: column; max-width: 85%; animation: msgIn 0.25s ease; }
+        @keyframes msgIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+        .msg.user { align-self: flex-end; align-items: flex-end; }
+        .msg.ai   { align-self: flex-start; align-items: flex-start; }
+
+        .msg-bubble {
+            padding: 10px 14px; border-radius: 14px; font-size: 0.9rem; line-height: 1.55;
+        }
+        .msg.user .msg-bubble { background: var(--accent); color: #0a2a1e; border-bottom-right-radius: 4px; }
+        .msg.ai   .msg-bubble {
+            background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.15);
+            border-bottom-left-radius: 4px;
+        }
+        body.day .msg.ai .msg-bubble { background: rgba(0,0,0,0.07); border-color: rgba(0,0,0,0.1); }
+        .msg-label { font-size: 0.65rem; opacity: 0.5; margin-bottom: 3px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
+
+        /* typing indicator */
+        .typing-dots { display: flex; gap: 5px; padding: 12px 16px; }
+        .typing-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: bounce 1.2s infinite; }
+        .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes bounce { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-7px)} }
+
+        /* suggestion chips */
+        .chips { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 16px 12px; }
+        .chip {
+            padding: 5px 12px; font-size: 0.78rem; border-radius: 999px;
+            border: 1px solid var(--chat-border); background: rgba(255,255,255,0.08);
+            cursor: pointer; transition: background 0.15s; white-space: nowrap;
+        }
+        .chip:hover { background: rgba(255,255,255,0.18); }
+
+        .chat-input-row {
+            display: flex; gap: 8px; padding: 12px 14px;
+            border-top: 1px solid var(--chat-border);
+        }
+        #chatInput {
+            flex: 1; padding: 10px 14px; border-radius: 10px;
+            border: 1px solid var(--chat-border); background: rgba(255,255,255,0.1);
+            font-family: 'Plus Jakarta Sans', sans-serif; font-size: 0.9rem; color: inherit;
+            outline: none; transition: border-color 0.2s; resize: none;
+        }
+        #chatInput:focus { border-color: var(--accent); }
+        #chatInput::placeholder { opacity: 0.4; }
+        #sendBtn {
+            padding: 10px 18px; background: var(--accent); color: #0a2a1e;
+            font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 700; font-size: 0.9rem;
+            border: none; border-radius: 10px; cursor: pointer; transition: opacity 0.15s;
+            white-space: nowrap;
+        }
+        #sendBtn:hover { opacity: 0.85; }
+        #sendBtn:disabled { opacity: 0.4; cursor: default; }
+
+        /* placeholder state */
+        .chat-placeholder { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; opacity: 0.4; padding: 20px; text-align: center; }
+        .chat-placeholder .ph-icon { font-size: 3rem; }
+        .chat-placeholder p { font-size: 0.9rem; line-height: 1.5; }
+    </style>
+</head>
+<body class="day">
+
+<div class="stars" id="stars"></div>
+
+<div class="container">
+
+    <form class="weatherForm" id="weatherForm">
+        <input type="text" class="cityInput" id="cityInput" placeholder="Enter city…" autocomplete="off">
+        <button type="submit" class="searchBtn">Search</button>
+    </form>
+
+    <div class="main-grid" id="mainGrid" style="display:none;">
+
+        <!-- Weather panel -->
+        <div class="weather-panel">
+            <div id="timeOfDay"></div>
+            <div class="card" id="card"></div>
+            <div id="forecastCard"></div>
+        </div>
+
+        <!-- Chat panel -->
+        <div class="chat-panel" id="chatPanel">
+            <div class="chat-header">
+                <div class="chat-header-dot"></div>
+                <div>
+                    <h2>Weather AI</h2>
+                    <p id="chatSubtitle">Ask me anything about today's weather</p>
+                </div>
+            </div>
+            <div class="chat-messages" id="chatMessages">
+                <div class="chat-placeholder" id="chatPlaceholder">
+                    <div class="ph-icon">🌤️</div>
+                    <p>Search for a city to load live weather, then ask me anything.</p>
+                </div>
+            </div>
+            <div class="chips" id="chips" style="display:none;">
+                <span class="chip" onclick="sendChip(this)">Should I go outside?</span>
+                <span class="chip" onclick="sendChip(this)">What should I wear?</span>
+                <span class="chip" onclick="sendChip(this)">Is it good for a run?</span>
+                <span class="chip" onclick="sendChip(this)">Commute tips?</span>
+            </div>
+            <div class="chat-input-row">
+                <textarea id="chatInput" rows="1" placeholder="Ask about the weather…" disabled></textarea>
+                <button id="sendBtn" disabled>Send</button>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    // ── State ──────────────────────────────────────────────
+    let weatherContext = "";
+    let cityTimezone   = 0;
+    let cityName       = "";
+    let clockInterval  = null;
+    let forecastData   = [];
+    let chatHistory    = [];  // [{role, content}] for Claude
+
+    // ── Stars ──────────────────────────────────────────────
+    (function(){
+        const c = document.getElementById("stars");
+        for (let i = 0; i < 80; i++) {
+            const s = document.createElement("div");
+            s.className = "star";
+            const sz = Math.random() * 2.5 + 1;
+            s.style.cssText = `width:${sz}px;height:${sz}px;top:${Math.random()*100}%;left:${Math.random()*100}%;animation-delay:${Math.random()*4}s;animation-duration:${2+Math.random()*3}s`;
+            c.appendChild(s);
+        }
+    })();
+
+    // ── Weather fetch ──────────────────────────────────────
+    document.getElementById("weatherForm").addEventListener("submit", async e => {
+        e.preventDefault();
+        const city = document.getElementById("cityInput").value.trim();
+        if (!city) return;
+
+        const card = document.getElementById("card");
+        card.style.display = "flex";
+        card.innerHTML = `<div style="opacity:0.6;font-family:'Syne',sans-serif;font-weight:700;">Loading…</div>`;
+        document.getElementById("mainGrid").style.display = "grid";
+        document.getElementById("chatPanel").style.display = "flex";
+        document.getElementById("forecastCard").style.display = "none";
+
+        try {
+            const res  = await fetch("/weather", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({city}) });
+            const data = await res.json();
+
+            if (data.error) { showError(data.error); return; }
+
+            weatherContext = data.context;
+            cityTimezone   = data.timezone;
+            cityName       = `${data.city}, ${data.country}`;
+            forecastData   = data.forecast;
+            chatHistory    = [];   // reset chat for new city
+
+            // reset chat
+            document.getElementById("chatMessages").innerHTML = "";
+            document.getElementById("chatPlaceholder") && (document.getElementById("chatMessages").innerHTML = "");
+            document.getElementById("chips").style.display = "flex";
+            document.getElementById("chatInput").disabled  = false;
+            document.getElementById("sendBtn").disabled    = false;
+            document.getElementById("chatSubtitle").textContent = `Live data for ${data.city}`;
+
+            addAIMessage(`I've loaded live weather for **${data.city}**. It's currently ${data.temp}°C with ${data.description}. What would you like to know? 🌤️`);
+
+            renderWeatherCard(data);
+            renderForecast(data.forecast, "day");
+            updateTheme(data);
+            startClock();
+
+        } catch(err) { showError("Network error — try again."); }
+    });
+
+    // ── Render weather card ────────────────────────────────
+    function renderWeatherCard(d) {
+        const card = document.getElementById("card");
+        const emoji = getEmoji(d.weather_id, isDay(d));
+        card.innerHTML = `
+            <div class="cityDisplay">${d.city}, ${d.country}</div>
+            <div id="liveClock">--:--</div>
+            <div id="liveDate">--</div>
+            <div class="weatherEmoji">${emoji}</div>
+            <div class="tempDisplay">${d.temp}°C</div>
+            <div class="descDisplay">${d.description}</div>
+            <div class="humidityDisplay">💧 Humidity: ${d.humidity}% &nbsp;|&nbsp; 💨 Wind: ${d.wind_kph} km/h</div>
+            <div class="sunRow">
+                <span>🌅 ${fmtTime(d.sunrise, d.timezone)}</span>
+                <span>🌇 ${fmtTime(d.sunset, d.timezone)}</span>
+            </div>`;
+    }
+
+    function renderForecast(list, tab) {
+        const fc = document.getElementById("forecastCard");
+        const filtered = list.filter(item => {
+            const h = localHour(item.dt, cityTimezone);
+            return tab === "day" ? (h >= 6 && h < 18) : (h < 6 || h >= 18);
+        }).slice(0,6);
+        let html = `<h2>${tab==="day"?"☀️ Day Forecast":"🌙 Night Forecast"}</h2>
+            <div class="forecast-tabs">
+                <button class="tab-btn ${tab==="day"?"active":""}" onclick="renderForecast(forecastData,'day')">☀️ Day</button>
+                <button class="tab-btn ${tab==="night"?"active":""}" onclick="renderForecast(forecastData,'night')">🌙 Night</button>
+            </div><div class="forecast-strip">`;
+        if (!filtered.length) {
+            html += `<div style="opacity:0.6;padding:8px;font-size:0.85rem;">No ${tab} forecasts right now.</div>`;
+        } else {
+            filtered.forEach(item => {
+                const t = item.temp;
+                const label = fmtForecastLabel(item.dt, cityTimezone);
+                html += `<div class="f-item">
+                    <div class="f-time">${label}</div>
+                    <div class="f-emoji">${getEmoji(item.weather_id, tab==="day")}</div>
+                    <div class="f-temp">${t}°C</div>
+                    <div class="f-desc">${item.description}</div>
+                </div>`;
+            });
+        }
+        fc.innerHTML = html + "</div>";
+        fc.style.display = "block";
+    }
+
+    // ── Chat ───────────────────────────────────────────────
+    document.getElementById("sendBtn").addEventListener("click", sendMessage);
+    document.getElementById("chatInput").addEventListener("keydown", e => {
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    });
+
+    function sendChip(el) { document.getElementById("chatInput").value = el.textContent; sendMessage(); }
+
+    async function sendMessage() {
+        const input = document.getElementById("chatInput");
+        const msg   = input.value.trim();
+        if (!msg) return;
+
+        input.value = "";
+        document.getElementById("sendBtn").disabled = true;
+        input.disabled = true;
+
+        addUserMessage(msg);
+        chatHistory.push({ role: "user", content: msg });
+
+        const typingEl = addTyping();
+
+        try {
+            const res  = await fetch("/chat", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ message: msg, weather_context: weatherContext, history: chatHistory.slice(0,-1) })
+            });
+            const data = await res.json();
+            typingEl.remove();
+
+            const reply = data.reply || data.error || "Sorry, something went wrong.";
+            addAIMessage(reply);
+            chatHistory.push({ role: "assistant", content: reply });
+
+        } catch(err) {
+            typingEl.remove();
+            addAIMessage("Network error — please try again.");
+        }
+
+        document.getElementById("sendBtn").disabled = false;
+        input.disabled = false;
+        input.focus();
+    }
+
+    function addUserMessage(text) {
+        const div = document.createElement("div");
+        div.className = "msg user";
+        div.innerHTML = `<div class="msg-label">You</div><div class="msg-bubble">${escHtml(text)}</div>`;
+        appendMsg(div);
+    }
+
+    function addAIMessage(text) {
+        const div = document.createElement("div");
+        div.className = "msg ai";
+        // simple bold markdown
+        const formatted = escHtml(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+        div.innerHTML = `<div class="msg-label">Weather AI</div><div class="msg-bubble">${formatted}</div>`;
+        appendMsg(div);
+    }
+
+    function addTyping() {
+        const div = document.createElement("div");
+        div.className = "msg ai";
+        div.innerHTML = `<div class="msg-label">Weather AI</div><div class="msg-bubble"><div class="typing-dots"><span></span><span></span><span></span></div></div>`;
+        appendMsg(div);
+        return div;
+    }
+
+    function appendMsg(el) {
+        const box = document.getElementById("chatMessages");
+        box.appendChild(el);
+        box.scrollTop = box.scrollHeight;
+    }
+
+    function escHtml(str) {
+        return str.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    }
+
+    function showError(msg) {
+        const card = document.getElementById("card");
+        card.innerHTML = `<p class="errorDisplay">⚠️ ${msg}</p>`;
+    }
+
+    // ── Theme ──────────────────────────────────────────────
+    function isDay(d) {
+        const now = Math.floor(Date.now()/1000) + d.timezone;
+        return now >= d.sunrise + d.timezone && now < d.sunset + d.timezone;
+    }
+
+    function updateTheme(d) {
+        const day = isDay(d);
+        document.body.className = day ? "day" : "night";
+        const badge = document.getElementById("timeOfDay");
+        badge.textContent = day ? "☀️ Daytime" : "🌙 Nighttime";
+        badge.style.display = "block";
+    }
+
+    // ── Clock ──────────────────────────────────────────────
+    function startClock() {
+        if (clockInterval) clearInterval(clockInterval);
+        clockInterval = setInterval(tickClock, 1000);
+        tickClock();
+    }
+
+    function tickClock() {
+        const now  = new Date(Date.now() + cityTimezone * 1000);
+        const hh   = String(now.getUTCHours()).padStart(2,"0");
+        const mm   = String(now.getUTCMinutes()).padStart(2,"0");
+        const ss   = String(now.getUTCSeconds()).padStart(2,"0");
+        const days = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+        const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+        const el = document.getElementById("liveClock");
+        if (el) el.textContent = `${hh}:${mm}:${ss}`;
+        const de = document.getElementById("liveDate");
+        if (de) de.textContent = `${days[now.getUTCDay()]}, ${months[now.getUTCMonth()]} ${now.getUTCDate()}`;
+    }
+
+    // ── Helpers ────────────────────────────────────────────
+    function localHour(dt, tz) { return new Date((dt + tz) * 1000).getUTCHours(); }
+
+    function fmtTime(unix, tz) {
+        const d = new Date((unix + tz) * 1000);
+        return `${String(d.getUTCHours()).padStart(2,"0")}:${String(d.getUTCMinutes()).padStart(2,"0")}`;
+    }
+
+    function fmtForecastLabel(dt, tz) {
+        const d = new Date((dt + tz) * 1000);
+        const days = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+        const h = String(d.getUTCHours()).padStart(2,"0");
+        const m = String(d.getUTCMinutes()).padStart(2,"0");
+        return `${days[d.getUTCDay()]} ${h}:${m}`;
+    }
+
+    function getEmoji(id, day=true) {
+        if (id >= 200 && id < 300) return "⛈️";
+        if (id >= 300 && id < 400) return "🌦️";
+        if (id >= 500 && id < 600) return "🌧️";
+        if (id >= 600 && id < 700) return "❄️";
+        if (id >= 700 && id < 800) return "🌫️";
+        if (id === 800)            return day ? "☀️" : "🌙";
+        if (id > 800)              return day ? "⛅" : "☁️";
+        return "🌡️";
+    }
+</script>
+</body>
+</html>
